@@ -180,8 +180,10 @@ final class APIClient {
         // Bound stalled DNS/connectivity requests; two safe read attempts remain enabled.
         config.timeoutIntervalForRequest = 18
         config.timeoutIntervalForResource = 38
-        config.requestCachePolicy = .useProtocolCachePolicy
-        config.urlCache = URLCache(memoryCapacity: 24 * 1024 * 1024, diskCapacity: 96 * 1024 * 1024, diskPath: "MurshidHTTP")
+        // Authentication and API responses must never be served from a stale local HTTP cache.
+        URLCache.shared.removeAllCachedResponses()
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
         config.httpAdditionalHeaders = [
             "Accept": "application/json",
             "X-Murshid-App": "ios-native-4.1",
@@ -414,7 +416,7 @@ final class APIClient {
     func bootstrap() async throws -> JSON { try await request("mobile/bootstrap.php") }
 
     func login(identifier: String, password: String, remember: Bool) async throws -> JSON {
-        let result = try await request("api/login.php", method: "POST", body: ["identifier": identifier, "password": password, "remember_me": remember])
+        let result = try await request("api/login.php", method: "POST", body: ["identifier": identifier, "password": password, "remember_me": remember], fresh: true)
         if remember { KeychainVault.shared.set(Data(identifier.utf8), for: "last_identifier") }
         return result
     }
