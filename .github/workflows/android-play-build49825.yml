@@ -57,13 +57,13 @@ jobs:
           grep -E 'applicationId|versionCode|versionName' app/build.gradle.kts
       - name: Materialize the existing owner upload key from repository Actions secret
         env:
-          KEYSTORE_B64: ${{ secrets.MURSHID_UPLOAD_KEYSTORE_B64 }}
-          STORE_PASS: ${{ secrets.MURSHID_RELEASE_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.MURSHID_RELEASE_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.MURSHID_RELEASE_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.MURSHID_UPLOAD_KEYSTORE_B64 || secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.MURSHID_RELEASE_STORE_PASSWORD || secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MURSHID_RELEASE_KEY_ALIAS || secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MURSHID_RELEASE_KEY_PASSWORD || secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          test -n "$KEYSTORE_B64" || { echo "::error::Missing existing secret MURSHID_UPLOAD_KEYSTORE_B64"; exit 1; }
+          test -n "$KEYSTORE_B64" || { echo "::error::Missing owner upload-key secret (checked both established GitHub Actions secret names)"; exit 1; }
           test -n "$STORE_PASS"
           test -n "$KEY_ALIAS"
           test -n "$KEY_PASS"
@@ -74,9 +74,9 @@ jobs:
         working-directory: android-native
         env:
           MURSHID_RELEASE_KEYSTORE: ${{ runner.temp }}/murshid-upload-key.jks
-          MURSHID_RELEASE_STORE_PASSWORD: ${{ secrets.MURSHID_RELEASE_STORE_PASSWORD }}
-          MURSHID_RELEASE_KEY_ALIAS: ${{ secrets.MURSHID_RELEASE_KEY_ALIAS }}
-          MURSHID_RELEASE_KEY_PASSWORD: ${{ secrets.MURSHID_RELEASE_KEY_PASSWORD }}
+          MURSHID_RELEASE_STORE_PASSWORD: ${{ secrets.MURSHID_RELEASE_STORE_PASSWORD || secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          MURSHID_RELEASE_KEY_ALIAS: ${{ secrets.MURSHID_RELEASE_KEY_ALIAS || secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          MURSHID_RELEASE_KEY_PASSWORD: ${{ secrets.MURSHID_RELEASE_KEY_PASSWORD || secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           gradle --no-daemon --max-workers=2 testDebugUnitTest bundleRelease --stacktrace
