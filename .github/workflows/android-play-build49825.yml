@@ -45,8 +45,8 @@ jobs:
           import re
           p = Path("app/build.gradle.kts")
           s = p.read_text()
-          s, n1 = re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 49825', s, count=1)
-          s, n2 = re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "4.8.41"', s, count=1)
+          s, n1 = re.subn('versionCode[ ]*=[ ]*[0-9]+', 'versionCode = 49825', s, count=1)
+          s, n2 = re.subn('versionName[ ]*=[ ]*"[^"]+"', 'versionName = "4.8.41"', s, count=1)
           if n1 != 1 or n2 != 1:
               raise SystemExit("Could not safely set versionCode/versionName in the restored Build 49825 Gradle file")
           if 'applicationId = "com.murshidwizari.student"' not in s:
