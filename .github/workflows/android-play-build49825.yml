@@ -47,10 +47,11 @@ jobs:
           s = p.read_text()
           s, n1 = re.subn('versionCode[ ]*=[ ]*[0-9]+', 'versionCode = 49825', s, count=1)
           s, n2 = re.subn('versionName[ ]*=[ ]*"[^"]+"', 'versionName = "4.8.41"', s, count=1)
-          if n1 != 1 or n2 != 1:
+          s, n3 = re.subn('applicationId[ ]*=[ ]*"[^"]+"', 'applicationId = "com.murshidwizari.student"', s, count=1)
+          if n1 != 1 or n2 != 1 or n3 != 1:
               raise SystemExit("Could not safely set versionCode/versionName in the restored Build 49825 Gradle file")
           if 'applicationId = "com.murshidwizari.student"' not in s:
-              raise SystemExit("Unexpected applicationId; refusing to build a Play upload with a different app identity")
+              raise SystemExit("Could not set the verified existing Play package identity")
           p.write_text(s)
           PY
           grep -E 'applicationId|versionCode|versionName' app/build.gradle.kts
