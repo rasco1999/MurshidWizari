@@ -1,0 +1,103 @@
+name: Android Google Play AAB — Build 49825
+on:
+  push:
+    branches: [work/android-iphone-parity-20261019]
+    paths:
+      - '.github/workflows/android-play-build49825.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: murshid-play-aab-49825
+  cancel-in-progress: false
+jobs:
+  signed-aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore exact Build 49825 Android source
+        run: |
+          set -euo pipefail
+          rm -rf android-native
+          mkdir android-native
+          unzip -q android-parity/source.zip -d android-native
+          unzip -oq android-parity/payment-direct-4.8.40.zip -d android-native
+          unzip -oq android-parity/welcome-tajawal-4.8.41.zip -d android-native
+          rm -f android-native/app/src/main/res/font/cairo.ttf
+          rm -f android-native/app/src/main/java/com/murshidiq/app/FamilyPrivacy.kt android-native/app/src/main/java/com/murshidiq/app/FamilyAccess.kt android-native/app/src/main/java/com/murshidiq/app/FamilyAccessRules.kt
+          rm -f android-native/app/src/test/java/com/murshidiq/app/FamilyPrivacyTest.kt android-native/app/src/test/java/com/murshidiq/app/FamilyAccessRulesTest.kt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Set Play version and verify app identity
+        working-directory: android-native
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          s, n1 = re.subn(r'versionCode\\s*=\\s*\\d+', 'versionCode = 49825', s, count=1)
+          s, n2 = re.subn(r'versionName\\s*=\\s*"[^"]+"', 'versionName = "4.8.41"', s, count=1)
+          if n1 != 1 or n2 != 1:
+              raise SystemExit("Could not safely set versionCode/versionName in the restored Build 49825 Gradle file")
+          if 'applicationId = "com.murshidwizari.student"' not in s:
+              raise SystemExit("Unexpected applicationId; refusing to build a Play upload with a different app identity")
+          p.write_text(s)
+          PY
+          grep -E 'applicationId|versionCode|versionName' app/build.gradle.kts
+      - name: Materialize the existing owner upload key from repository Actions secret
+        env:
+          KEYSTORE_B64: ${{ secrets.MURSHID_UPLOAD_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.MURSHID_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MURSHID_RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MURSHID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" || { echo "::error::Missing existing secret MURSHID_UPLOAD_KEYSTORE_B64"; exit 1; }
+          test -n "$STORE_PASS"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASS"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/murshid-upload-key.jks"
+          test -s "$RUNNER_TEMP/murshid-upload-key.jks"
+          chmod 600 "$RUNNER_TEMP/murshid-upload-key.jks"
+      - name: Run unit tests and build signed Play AAB
+        working-directory: android-native
+        env:
+          MURSHID_RELEASE_KEYSTORE: ${{ runner.temp }}/murshid-upload-key.jks
+          MURSHID_RELEASE_STORE_PASSWORD: ${{ secrets.MURSHID_RELEASE_STORE_PASSWORD }}
+          MURSHID_RELEASE_KEY_ALIAS: ${{ secrets.MURSHID_RELEASE_KEY_ALIAS }}
+          MURSHID_RELEASE_KEY_PASSWORD: ${{ secrets.MURSHID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --max-workers=2 testDebugUnitTest bundleRelease --stacktrace
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          unzip -t "$AAB" >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$AAB" 2>/dev/null && true
+      - name: Verify bundle metadata and checksum
+        working-directory: android-native
+        run: |
+          set -euo pipefail
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          unzip -p "$AAB" BundleConfig.pb >/dev/null
+          sha256sum "$AAB" | tee app/build/outputs/bundle/release/app-release.aab.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MurshidWizari-Play-SIGNED-4.8.41-Build49825
+          path: |
+            android-native/app/build/outputs/bundle/release/app-release.aab
+            android-native/app/build/outputs/bundle/release/app-release.aab.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove transient signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/murshid-upload-key.jks"
