@@ -82,13 +82,15 @@ jobs:
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$AAB"
           unzip -t "$AAB" >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$AAB" 2>/dev/null && true
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+          keytool -printcert -jarfile "$AAB"
       - name: Verify bundle metadata and checksum
         working-directory: android-native
         run: |
           set -euo pipefail
           AAB="app/build/outputs/bundle/release/app-release.aab"
           unzip -p "$AAB" BundleConfig.pb >/dev/null
+          jarsigner -verify "$AAB"
           sha256sum "$AAB" | tee app/build/outputs/bundle/release/app-release.aab.sha256
       - uses: actions/upload-artifact@v4
         with:
